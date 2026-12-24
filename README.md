@@ -121,4 +121,30 @@ This is a demonstration application with several limitations:
 - Training on datasets like HeightCeleb or TIMIT
 - Implementing more sophisticated machine learning models
 - Adding noise reduction techniques
-- Supporting more languages and accents 
+- Supporting more languages and accents
+
+## Optional usage analytics (off until the visitor opts in)
+
+The GitHub Pages root is this documentation, while
+[the standalone frequency estimator](deployment/static_index.html) runs its
+simplified demonstration locally in the browser. The voice-upload/recording app
+requires its own Flask backend and is not represented as running on GitHub Pages.
+
+The dedicated GA4 measurement ID in `assets/optional-analytics.js` belongs to
+the verified GitHub Pages stream. Only the exact
+GitHub Pages documentation root and standalone estimator path are eligible. The
+root can report a generic page view; the estimator can also report generic estimate
+starts and successful completions. The opt-in is off by default for every visit;
+unchecking disables the tag from sending. No voice recording, frequency, gender,
+estimated height, confidence, form values, query string, fragment or referrer is
+sent by the app's telemetry.
+
+Before activation, disable Enhanced Measurement, Google Signals, user-provided
+data collection, advertising personalization and ad destinations in the dedicated
+stream/property, and inspect the resulting network requests in a test stream.
+Google Analytics may still generate its standard session/engagement events and
+collect technical browser and network information. This is optional telemetry,
+not anonymous measurement.
+
+Run `node tests/test_pages_optional_analytics.cjs` for offline checks against both
+the real standalone estimator and the consent gate.
