@@ -100,7 +100,7 @@
 <body>
     <div class="container mt-5">
         <h1 class="text-center mb-4">Voice Height Guesser</h1>
-        <p class="text-center mb-4">Upload or record your voice to estimate your height. Uploads must be 4 MiB or smaller; only the first 10 seconds are analyzed.</p>
+        <p class="text-center mb-4">Hear your voice, measure your pitch and get a playful height guess. Uploads must be 4 MiB or smaller; only the first 10 seconds are analyzed.</p>
         
         <div class="card">
             <div class="card-header">
@@ -155,7 +155,7 @@
         
         <div class="card" id="resultCard" style="display: none;">
             <div class="card-header">
-                Height Prediction Result
+                Your voice and height guess
             </div>
             <div class="card-body">
                 <div class="height-display" id="heightResult">--</div>
@@ -163,15 +163,8 @@
                 <div class="result-range" id="heightRange">Height range: -- to --</div>
                 <div class="result-range-imperial" id="heightRangeImperial">Height range: -- to --</div>
                 
-                <p class="mt-3 mb-2">Confidence Level</p>
-                <div class="progress confidence-bar">
-                    <div class="progress-bar" id="confidenceBar" role="progressbar" style="width: 0%"></div>
-                </div>
-                <p class="text-center" id="confidenceText">--</p>
-                
-                <div class="alert alert-info mt-3">
-                    <p class="mb-0"><strong>Note:</strong> This is a demonstration based on general voice-height correlations. Actual height may vary.</p>
-                </div>
+                <p class="mt-3 mb-2" id="pitchResult" role="status"></p>
+                <p class="alert alert-info">The pitch comes from this clip. The height and range are for fun. They have no measured accuracy.</p>
             </div>
         </div>
     </div>
@@ -190,8 +183,7 @@
             const resultCard = document.getElementById('resultCard');
             const heightResult = document.getElementById('heightResult');
             const heightRange = document.getElementById('heightRange');
-            const confidenceBar = document.getElementById('confidenceBar');
-            const confidenceText = document.getElementById('confidenceText');
+            const pitchResult = document.getElementById('pitchResult');
             const heightResultImperial = document.getElementById('heightResultImperial');
             const heightRangeImperial = document.getElementById('heightRangeImperial');
             
@@ -255,7 +247,7 @@
                             
                             // Create a File object with proper extension for server compatibility
                             let extension = mimeType.includes('webm') ? 'webm' : 
-                                           mimeType.includes('ogg') ? 'ogg' : 'wav';
+                                           mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'm4a' : 'wav';
                             
                             // Convert blob to file with proper name and extension
                             const fileName = `recording.${extension}`;
@@ -320,6 +312,13 @@
                     return;
                 }
                 
+                if (audioData.size > 4 * 1024 * 1024) {
+                    alert('Select a recording smaller than 4 MiB.');
+                    return;
+                }
+                analyzeButton.disabled = recordButton.disabled = audioFile.disabled = true;
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 45000);
                 // Show loading indicator
                 loadingIndicator.style.display = 'block';
                 resultCard.style.display = 'none';
@@ -334,6 +333,7 @@
                 // Send to server
                 fetch('/predict', {
                     method: 'POST',
+                    signal: controller.signal,
                     body: formData
                 })
                 .then(response => {
@@ -353,18 +353,20 @@
                     heightResultImperial.textContent = data.imperial.height;
                     heightRangeImperial.textContent = `Height range: ${data.imperial.range}`;
                     
-                    const confidencePercent = Math.round(data.confidence * 100);
-                    confidenceBar.style.width = `${confidencePercent}%`;
-                    confidenceText.textContent = `${confidencePercent}% confidence`;
-                    
+                    pitchResult.textContent = `Average pitch ${data.pitch_hz} Hz · ${data.duration_seconds}s analyzed · pitch detected in ${Math.round(data.voiced_fraction * 100)}% of frames`;
+
                     // Show results
                     resultCard.style.display = 'block';
                     loadingIndicator.style.display = 'none';
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    alert(error.message || 'An error occurred during analysis');
+                    alert(error.name === 'AbortError' ? 'Analysis timed out. Try a shorter recording.' : error.message);
                     loadingIndicator.style.display = 'none';
+                })
+                .finally(() => {
+                    clearTimeout(timer);
+                    analyzeButton.disabled = recordButton.disabled = audioFile.disabled = false;
                 });
             });
         });

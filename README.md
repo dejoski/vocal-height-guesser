@@ -1,10 +1,8 @@
 # Voice-based Height Guesser
 
-A web application that predicts a person's height based on their voice characteristics.
+A voice pitch analyzer with a playful height guess. The game uses a fixed pitch formula. There is no trained height model or validated confidence interval.
 
-## Overview
-
-This project implements a machine learning approach to guess someone's height by analyzing their voice. It extracts acoustic features from audio recordings and uses a model to predict height with a confidence range.
+The upload endpoint analyzes up to ten seconds of a clip up to 4 MiB, then removes its temporary file. It returns average voiced pitch, the share of frames with a pitch, and analyzed seconds. The legacy confidence field is null. Silence and unvoiced clips return a retry message. Missing decoding support no longer fabricates an average voice.
 
 ## Quick Start
 
@@ -22,17 +20,14 @@ This project implements a machine learning approach to guess someone's height by
 
 ## How It Works
 
-The application works by:
-1. Extracting acoustic features from voice recordings (pitch, timbre, etc.)
-2. Analyzing those features with a model that understands the relationship between voice characteristics and height
-3. Providing a height prediction with a confidence range
+The server uses pYIN to estimate pitch. Only voiced frames contribute to the average. The full feature extractor remains available to the command-line tool. To run offline checks, use `python -m unittest discover -s tests -v`.
 
 ## Features
 
 - Browser-based voice recording
 - Audio file upload support
 - Real-time audio analysis
-- Height prediction with confidence range
+- Pitch and voiced-frame statistics
 - Gender-specific adjustments
 - Mobile-friendly UI
 - Results in both metric (cm) and imperial (feet/inches) units

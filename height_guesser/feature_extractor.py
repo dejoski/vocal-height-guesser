@@ -15,8 +15,13 @@ def load_bounded_audio(audio_path):
     """
     if os.path.getsize(audio_path) > MAX_AUDIO_BYTES:
         raise ValueError("Audio upload must be 4 MiB or smaller")
-    y, sr = librosa.load(audio_path, sr=ANALYSIS_SAMPLE_RATE, mono=True,
-                         duration=MAX_AUDIO_SECONDS)
+    if librosa is None:
+        raise RuntimeError("Audio analysis is unavailable")
+    try:
+        y, sr = librosa.load(audio_path, sr=ANALYSIS_SAMPLE_RATE, mono=True,
+                             duration=MAX_AUDIO_SECONDS)
+    except Exception as exc:
+        raise ValueError("Could not decode this recording. Try a PCM WAV file.") from exc
     if sr != ANALYSIS_SAMPLE_RATE or y.ndim != 1 or len(y) > sr * MAX_AUDIO_SECONDS:
         raise ValueError("Audio decoder exceeded analysis limits")
     if not len(y) or not np.isfinite(y).all():
@@ -27,9 +32,28 @@ def load_bounded_audio(audio_path):
 try:
     import librosa
 except ImportError:
-    warnings.warn("Librosa not available - feature extraction will be limited")
+    librosa = None
+    warnings.warn("Audio analysis unavailable until librosa is installed")
 
-def extract_features(audio_path, n_mfcc=13, n_mels=40):
+
+def measure_pitch(y, sr):
+    """Measure only voiced frames. Silence must never produce a height."""
+    if len(y) < sr // 4 or np.max(np.abs(y)) < 1e-4:
+        raise ValueError("Record at least a second of clear speech and try again")
+    f0, voiced, _ = librosa.pyin(y, fmin=65, fmax=500, sr=sr)
+    pitches = f0[np.isfinite(f0) & (f0 > 0) & voiced]
+    if len(pitches) < 4:
+        raise ValueError("No steady pitch detected. Try speaking closer to the microphone.")
+    return {
+        'f0_mean': float(np.mean(pitches)),
+        'f0_std': float(np.std(pitches)),
+        'f0_min': float(np.min(pitches)),
+        'f0_max': float(np.max(pitches)),
+        'voiced_fraction': round(len(pitches) / len(f0), 3),
+        'duration_seconds': round(len(y) / sr, 2),
+    }
+
+def extract_features(audio_path, n_mfcc=13, n_mels=40, *, pitch_only=False):
     """
     Extract audio features from an audio file
     
@@ -47,45 +71,11 @@ def extract_features(audio_path, n_mfcc=13, n_mels=40):
     features : dict
         Dictionary containing extracted features
     """
-    # Check if librosa is available
-    if 'librosa' not in globals():
-        # Provide a default set of features if librosa not available
-        return {
-            'f0_mean': 120, # Default value, will be auto-detected as male
-            'f0_std': 5,
-            'f0_min': 110,
-            'f0_max': 130,
-            'mfcc1_mean': 0.1,
-            'mfcc1_std': 0.05,
-        }
-    
-    # Load audio file with librosa
     y, sr = load_bounded_audio(audio_path)
-    
-    # Make sure audio is at least 1 second for reliable feature extraction
-    if len(y) < sr:
-        y = np.pad(y, (0, sr - len(y)), 'constant')
-    
-    # Extract features
-    features = {}
-    
-    # Fundamental frequency (F0) using pitch tracking
-    f0, voiced_flag, voiced_probs = librosa.pyin(y, 
-                                               fmin=librosa.note_to_hz('C2'), 
-                                               fmax=librosa.note_to_hz('C7'),
-                                               sr=sr)
-    f0 = f0[~np.isnan(f0)]  # Remove NaN values
-    if len(f0) > 0:
-        features['f0_mean'] = np.mean(f0)
-        features['f0_std'] = np.std(f0)
-        features['f0_min'] = np.min(f0)
-        features['f0_max'] = np.max(f0)
-    else:
-        features['f0_mean'] = 0
-        features['f0_std'] = 0
-        features['f0_min'] = 0
-        features['f0_max'] = 0
-    
+    features = measure_pitch(y, sr)
+    if pitch_only:
+        return features
+
     # Extract MFCCs (Mel-frequency cepstral coefficients)
     mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=n_mfcc)
     for i in range(n_mfcc):

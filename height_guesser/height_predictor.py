@@ -1,20 +1,10 @@
-import numpy as np
-from sklearn.ensemble import RandomForestRegressor
+import math
+
 
 class HeightPredictor:
-    def __init__(self):
-        """
-        Initialize the height predictor model
-        """
-        # Create a simple random forest regressor
-        self.model = RandomForestRegressor(
-            n_estimators=100,
-            random_state=42
-        )
-        # Since we don't have real training data, we'll use a simple rule-based approach
-        # and pretend we have a trained model
-        self.is_trained = False
-        
+    """Rule-based game. The legacy score describes the formula, not accuracy."""
+    is_trained = False
+
     def predict(self, features, gender=None):
         """
         Predict height from voice features
@@ -40,7 +30,13 @@ class HeightPredictor:
             # Assuming the first element in the array is f0_mean
             f0_mean = features[0]
         
-        # Simple heuristic based on research:
+        f0_mean = float(f0_mean)
+        if not math.isfinite(f0_mean) or f0_mean <= 0:
+            raise ValueError("A positive, finite pitch is required")
+        if gender is not None and gender not in ("male", "female"):
+            raise ValueError("Unknown preset")
+
+        # Game heuristic:
         # Lower voice frequencies typically correlate with taller heights
         # Female avg height range: 155-170 cm, male: 170-185 cm
         
@@ -86,7 +82,7 @@ class HeightPredictor:
         # Ensure height is within reasonable bounds
         height = min(max(height, min_height), max_height)
         
-        # Calculate a fake confidence level
+        # Compatibility score for legacy clients. This is not measured accuracy.
         # Higher for values closer to the average
         distance_from_avg = abs(height - base_height) / (max_height - min_height)
         confidence = max(0.5, 1 - distance_from_avg)
@@ -138,8 +134,6 @@ class HeightPredictor:
         total_inches : float
             Total height in inches (rounded to 1 decimal)
         """
-        inches_total = cm_value / 2.54
-        feet = int(inches_total // 12)
-        inches = round(inches_total % 12, 1)
-        
-        return feet, inches, round(inches_total, 1) 
+        tenths = round(cm_value * 10 / 2.54)
+        feet, remainder = divmod(tenths, 120)
+        return feet, remainder / 10, tenths / 10

@@ -1,9 +1,10 @@
+import math
 import os
 import json
 from flask import Flask, request, render_template, jsonify
 
 app = Flask(__name__, 
-    template_folder='../height_guesser/templates',
+    template_folder='.',
     static_folder='../height_guesser/static'
 )
 
@@ -71,18 +72,15 @@ def cm_to_imperial(cm_value):
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('static_index.html')
 
 @app.route('/predict', methods=['POST'])
 def predict_height_endpoint():
     try:
-        # For static version, accept frequency directly
-        if 'frequency' in request.form:
-            frequency = float(request.form.get('frequency'))
-        else:
-            # Default value if no frequency provided
-            frequency = 120  # Default male voice frequency
-        
+        frequency = request.form.get('frequency', type=float)
+        if frequency is None or not math.isfinite(frequency) or not 80 <= frequency <= 300:
+            return jsonify({'error': 'Enter a pitch from 80 to 300 Hz'}), 400
+
         # Get gender if provided
         gender = request.form.get('gender')
         
@@ -103,7 +101,8 @@ def predict_height_endpoint():
             'height': height,
             'lower_bound': lower_bound,
             'upper_bound': upper_bound,
-            'confidence': confidence,
+            'confidence': None,
+            'pitch_hz': frequency,
             'unit': 'cm',
             'imperial': {
                 'height': imperial_height,
@@ -114,11 +113,11 @@ def predict_height_endpoint():
         
         return jsonify(result)
     
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Could not generate a guess'}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run()
 
 # Export app for deployment
 application = app 

@@ -3,17 +3,18 @@ import uuid
 import tempfile
 from flask import Flask, request, render_template, jsonify, redirect, url_for
 from werkzeug.utils import secure_filename
-import soundfile as sf
-import numpy as np
-import io
 
-from feature_extractor import extract_features, MAX_AUDIO_BYTES
-from height_predictor import HeightPredictor
+if __package__:
+    from .feature_extractor import extract_features, MAX_AUDIO_BYTES
+    from .height_predictor import HeightPredictor
+else:
+    from feature_extractor import extract_features, MAX_AUDIO_BYTES
+    from height_predictor import HeightPredictor
 
 app = Flask(__name__)
 
 # For Vercel deployment, use /tmp directory which is writable in serverless environments
-UPLOAD_FOLDER = os.environ.get('UPLOAD_FOLDER', os.path.join('/tmp', 'height_guesser_uploads'))
+UPLOAD_FOLDER = os.environ.get('UPLOAD_FOLDER', os.path.join(tempfile.gettempdir(), 'height_guesser_uploads'))
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = MAX_AUDIO_BYTES + 64 * 1024  # multipart overhead; audio itself capped at 4 MiB
 
@@ -56,19 +57,16 @@ def predict_height():
     # Save file with a secure name to avoid file path manipulation
     filename = str(uuid.uuid4()) + os.path.splitext(secure_filename(file.filename))[1]
     filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-    file.save(filepath)
-    
     try:
+        file.save(filepath)
         if os.path.getsize(filepath) > MAX_AUDIO_BYTES:
             return jsonify({'error': 'Audio upload must be 4 MiB or smaller'}), 413
         # Extract features
-        features = extract_features(filepath)
+        features = extract_features(filepath, pitch_only=True)
         
         # Get prediction
         height, lower_bound, upper_bound = height_predictor.predict_with_range(features, gender)
         
-        # Get confidence
-        _, confidence = height_predictor.predict(features, gender)
         
         # Convert to imperial measurements
         feet, inches, total_inches = height_predictor.cm_to_imperial(height)
@@ -84,7 +82,11 @@ def predict_height():
             'height': height,
             'lower_bound': lower_bound,
             'upper_bound': upper_bound,
-            'confidence': confidence,
+            'confidence': None,  # No calibrated accuracy estimate exists.
+            'method': 'pitch_game',
+            'pitch_hz': round(features['f0_mean'], 1),
+            'voiced_fraction': features['voiced_fraction'],
+            'duration_seconds': features['duration_seconds'],
             'unit': 'cm',
             'imperial': {
                 'height': imperial_height,
@@ -97,6 +99,8 @@ def predict_height():
     
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
+    except RuntimeError:
+        return jsonify({'error': 'Audio analysis is currently unavailable. Please retry later.'}), 503
     except Exception:
         return jsonify({'error': 'Could not process this audio file'}), 500
     finally:
@@ -110,7 +114,7 @@ def oversized_upload(error):
     return jsonify({'error': 'Audio upload must be 4 MiB or smaller'}), 413
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run()
 
 # Export app for Vercel
 application = app 
