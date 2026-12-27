@@ -298,19 +298,22 @@
                 const upperBound = Math.round((height + rangeWidth / 2) * 10) / 10;
                 height = Math.round(height * 10) / 10;
                 
-                // Convert to imperial
-                const inchesTotal = height / 2.54;
-                const feet = Math.floor(inchesTotal / 12);
-                const inches = Math.round((inchesTotal % 12) * 10) / 10;
-                
-                const lowerInchesTotal = lowerBound / 2.54;
-                const lowerFeet = Math.floor(lowerInchesTotal / 12);
-                const lowerInches = Math.round((lowerInchesTotal % 12) * 10) / 10;
-                
-                const upperInchesTotal = upperBound / 2.54;
-                const upperFeet = Math.floor(upperInchesTotal / 12);
-                const upperInches = Math.round((upperInchesTotal % 12) * 10) / 10;
-                
+                // Round total inches before splitting into feet and inches.
+                const toImperial = (cm) => {
+                    const totalTenths = Math.round(cm / 2.54 * 10);
+                    return {
+                        feet: Math.floor(totalTenths / 120),
+                        inches: (totalTenths % 120) / 10,
+                        totalInches: totalTenths / 10
+                    };
+                };
+                const point = toImperial(height);
+                const lower = toImperial(lowerBound);
+                const upper = toImperial(upperBound);
+                const { feet, inches } = point;
+                const { feet: lowerFeet, inches: lowerInches } = lower;
+                const { feet: upperFeet, inches: upperInches } = upper;
+
                 return {
                     height: height,
                     lower_bound: lowerBound,
@@ -319,7 +322,7 @@
                     unit: 'cm',
                     imperial: {
                         height: `${feet}'${inches}"`,
-                        total_inches: Math.round(inchesTotal * 10) / 10,
+                        total_inches: point.totalInches,
                         range: `${lowerFeet}'${lowerInches}" - ${upperFeet}'${upperInches}"`
                     }
                 };
