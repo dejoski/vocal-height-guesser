@@ -87,6 +87,8 @@
             color: #777;
         }
     </style>
+    <meta name="referrer" content="no-referrer">
+    <script defer src="../assets/optional-analytics.js" referrerpolicy="no-referrer"></script>
 </head>
 <body>
     <div class="container mt-5">
@@ -191,6 +193,9 @@
                 
                 const gender = document.querySelector('input[name="gender"]:checked').value;
                 
+                const analyticsStarted = window.vocalUsage?.track('estimate_started') === true;
+                const analyticsCompleted = () => { if (analyticsStarted) window.vocalUsage?.track('estimate_completed'); };
+
                 // Show loading indicator
                 loadingIndicator.style.display = 'block';
                 resultCard.style.display = 'none';
@@ -208,6 +213,7 @@
                     // Use local calculation if function exists
                     const result = calculateHeight(frequency, gender);
                     displayResult(result);
+                    analyticsCompleted();
                 } else {
                     // Otherwise, try to use API endpoint
                     fetch('/predict', {
@@ -224,6 +230,7 @@
                     })
                     .then(data => {
                         displayResult(data);
+                        analyticsCompleted();
                     })
                     .catch(error => {
                         console.error('Error:', error);
